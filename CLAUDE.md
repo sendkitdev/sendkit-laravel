@@ -45,11 +45,11 @@ src/
 
 ## Dependencies
 
-- PHP ^8.2
-- illuminate/support ^11.0|^12.0
+- PHP ^8.3
+- illuminate/support ^11.0|^12.0|^13.0
 - sendkit/sendkit-php ^1.0
-- symfony/mailer ^7.0
-- orchestra/testbench ^10.0 (dev)
+- symfony/mailer ^7.0|^8.0
+- orchestra/testbench ^10.0|^11.0 (dev)
 - pestphp/pest ^3.0 (dev)
 
 ## PHP Conventions
