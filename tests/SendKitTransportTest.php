@@ -9,8 +9,9 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Facades\Mail;
 use SendKit\Client;
-use SendKit\Laravel\Transport\MetadataHeader;
 use SendKit\Laravel\Transport\SendKitTransport;
+use Symfony\Component\Mailer\Header\MetadataHeader;
+use Symfony\Component\Mailer\Header\TagHeader;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
@@ -225,7 +226,10 @@ it('sends reply_to as an array with multiple addresses', function () {
     expect($body['reply_to'])->toBe(['reply@example.com', 'reply2@example.com']);
 });
 
-it('sends an email with tags via MetadataHeader', function () {
+// MetadataHeader/TagHeader are exactly what Laravel's Envelope `metadata:` and
+// `tags:` produce under the hood, so asserting on them proves the standard
+// Laravel mail API flows through to the SendKit `tags` payload.
+it('maps Laravel metadata to the tags payload', function () {
     $history = [];
     $client = createTestClient($history, [
         new Response(200, [], json_encode(['id' => 'sent-email-uuid'])),
@@ -248,6 +252,53 @@ it('sends an email with tags via MetadataHeader', function () {
     expect($body['tags'])->toHaveCount(2);
     expect($body['tags'][0])->toBe(['name' => 'campaign', 'value' => 'welcome']);
     expect($body['tags'][1])->toBe(['name' => 'environment', 'value' => 'production']);
+});
+
+it('maps Laravel tags to the tags payload', function () {
+    $history = [];
+    $client = createTestClient($history, [
+        new Response(200, [], json_encode(['id' => 'sent-email-uuid'])),
+    ]);
+
+    $transport = new SendKitTransport($client);
+
+    $email = (new Email)
+        ->from(new Address('sender@example.com'))
+        ->to(new Address('recipient@example.com'))
+        ->subject('Test Subject')
+        ->html('<p>Hello</p>');
+
+    $email->getHeaders()->add(new TagHeader('newsletter'));
+
+    $transport->send($email);
+
+    $body = json_decode($history[0]['request']->getBody()->getContents(), true);
+    expect($body['tags'])->toHaveCount(1);
+    expect($body['tags'][0])->toBe(['name' => 'newsletter', 'value' => 'newsletter']);
+});
+
+it('combines Laravel metadata and tags into a single tags payload', function () {
+    $history = [];
+    $client = createTestClient($history, [
+        new Response(200, [], json_encode(['id' => 'sent-email-uuid'])),
+    ]);
+
+    $transport = new SendKitTransport($client);
+
+    $email = (new Email)
+        ->from(new Address('sender@example.com'))
+        ->to(new Address('recipient@example.com'))
+        ->subject('Test Subject')
+        ->html('<p>Hello</p>');
+
+    $email->getHeaders()->add(new MetadataHeader('post_id', '42'));
+    $email->getHeaders()->add(new TagHeader('changelog'));
+
+    $transport->send($email);
+
+    $body = json_decode($history[0]['request']->getBody()->getContents(), true);
+    expect($body['tags'])->toContain(['name' => 'post_id', 'value' => '42']);
+    expect($body['tags'])->toContain(['name' => 'changelog', 'value' => 'changelog']);
 });
 
 it('does not include tags when none are set', function () {

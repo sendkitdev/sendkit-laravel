@@ -7,6 +7,8 @@ namespace SendKit\Laravel\Transport;
 use Exception;
 use SendKit\Client;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Header\MetadataHeader;
+use Symfony\Component\Mailer\Header\TagHeader;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
@@ -31,8 +33,16 @@ class SendKitTransport extends AbstractTransport
         $headersToBypass = ['from', 'to', 'cc', 'bcc', 'reply-to', 'sender', 'subject', 'content-type', 'x-sendkit-scheduled-at'];
 
         foreach ($email->getHeaders()->all() as $name => $header) {
+            // Laravel's Envelope `metadata:` maps to SendKit tags (name/value pairs).
             if ($header instanceof MetadataHeader) {
                 $tags[] = ['name' => $header->getKey(), 'value' => $header->getValue()];
+
+                continue;
+            }
+
+            // Laravel's Envelope `tags:` are flat labels; mirror them on both keys.
+            if ($header instanceof TagHeader) {
+                $tags[] = ['name' => $header->getValue(), 'value' => $header->getValue()];
 
                 continue;
             }
